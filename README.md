@@ -6,11 +6,15 @@ An internal tool built for searching case details on Punjab and Haryana High Cou
 
 ## Features
 
-- **Automated Case Search**: Searches through cause list PDF files for specific case details
+- **Both Court Sites**: Searches cause list PDFs from highcourtchd.gov.in (complete set) and new.phhc.gov.in (partial while the court migrates), reported separately
+- **Automated Case Search**: Searches through cause list PDF files for specific case details, matching whole words and case numbers wrapped at hyphens (`FAO-6127-⏎2026`)
+- **Judge-wise Lists**: Checks the daily and regular judge-wise cause lists for the bench hearing the case
+- **No Silent Failures**: Every check reports found / not found / unavailable with a reason, so a failed request is never mistaken for "not listed" (emails are marked INCOMPLETE or SEARCH FAILED)
 - **Date-based Filtering**: Check hearing dates for specific dates (defaults to next day)
 - **Email Notifications**: Automatic email alerts with search results
-- **Case Details Integration**: Fetches detailed case information from the court website
-- **Docker Support**: Easy deployment and setup with Docker
+- **Case Details Integration**: Fetches case status, listing history, related cases, judgments, copy petitions and impugned orders via the PHHC JSON API
+- **Docker or AWS Lambda**: Run as a long-lived container, or as a Lambda triggered by EventBridge cron rules (see [LAMBDA_DEPLOY.md](LAMBDA_DEPLOY.md))
+- **Daily Health Check**: A Lambda mode (`"mode": "healthcheck"`) that runs live read-only checks of every court dependency and emails an ok / warning / failed report
 - **Queue Management**: Asynchronous task queue for managing inbound requests with retry logic
 - **Weekend Date Processing**: Automatically processes weekend dates when searching on Fridays/Saturdays/Sundays
 - **Rate Limiting**: Built-in protection against too many concurrent requests
@@ -22,7 +26,8 @@ The application follows a modular architecture with the following components:
 - **FastAPI Server**: RESTful API endpoints for case search operations
 - **Queue Manager**: Asynchronous task queue for processing search requests with retry logic
 - **PDF Searcher**: Searches through downloaded cause list PDFs for specific terms
-- **Web Scraper**: Downloads cause list PDFs from highcourtchd.gov.in and fetches case details via the PHHC JSON API
+- **Court Clients**: HTTP access to both court sites with retries and readable failure reasons, plus a client for the PHHC JSON API
+- **Cause List / Case / Judge-wise Managers**: Download and search the cause list PDFs, check one case on one date, and search the judge-wise lists
 - **Email Service**: Sends formatted email notifications with search results
 - **Authentication**: Token-based API authentication for security
 
@@ -172,9 +177,9 @@ This ensures comprehensive coverage when searching around weekends.
 
 1. **Request Queuing**: Search requests are added to an asynchronous queue
 2. **Background Processing**: The queue processor handles tasks one at a time
-3. **PDF Download**: The scraper downloads cause list PDFs for the specified date(s) from the Punjab and Haryana High Court website (highcourtchd.gov.in)
+3. **PDF Download**: Cause list PDFs for the specified date(s) are downloaded from both court sites (highcourtchd.gov.in and new.phhc.gov.in)
 4. **Case Details Fetching**: Simultaneously fetches detailed case information via the PHHC JSON API (livedb9010.phhc.gov.in) — including case status, listing history, related cases, judgments, copy petitions, and impugned orders
-5. **PDF Search**: Searches through downloaded PDFs for the specified search terms
+5. **PDF Search**: Searches through downloaded PDFs for the specified search terms, and through the judge-wise lists for the case's bench
 6. **Email Notification**: Sends a formatted email with search results to all recipients
 7. **Error Handling**: Comprehensive error handling with automatic retries and email notifications for failures
 
@@ -212,11 +217,18 @@ cause-list-checker/
 ├── app/
 │   ├── config.py              # Configuration settings
 │   ├── server.py              # FastAPI application
+│   ├── clients/
+│   │   ├── court_http.py      # HTTP access to the court sites, with retries
+│   │   └── phhc_api.py        # PHHC JSON API client
 │   ├── managers/
-│   │   ├── pdf_searcher.py    # PDF search functionality
-│   │   ├── queue.py           # Queue management system
-│   │   ├── pdf_tracker.py      # PDF tracking (new vs existing)
-│   │   └── scraper.py         # Web scraping & PHHC API integration
+│   │   ├── case_manager.py              # All checks for one case on one date
+│   │   ├── cause_list_manager.py        # Cause list PDFs from both court sites
+│   │   ├── cause_list_entries.py        # Parsing entries out of a cause list
+│   │   ├── judge_cause_list_manager.py  # Judge-wise daily + regular lists
+│   │   ├── health_check_manager.py      # Daily live health check (Lambda)
+│   │   ├── pdf_searcher.py              # PDF search functionality
+│   │   ├── pdf_tracker.py               # PDF tracking (new vs existing)
+│   │   └── queue.py                     # Queue management system
 │   ├── routes/
 │   │   ├── auth.py            # Authentication middleware
 │   │   └── search/
@@ -225,9 +237,12 @@ cause-list-checker/
 │   │   └── emailer/           # Email service
 │   └── utils/
 │       ├── error_handler.py   # Error handling utilities
-│       └── helpers.py         # Helper functions
+│       ├── helpers.py         # Helper functions
+│       └── search_terms.py    # Whole-word and hyphen-wrap matching
 ├── docker-compose.yml         # Docker configuration
 ├── Dockerfile                 # Docker image definition
+├── Dockerfile.lambda          # Lambda image definition
+├── lambda_handler.py          # Lambda entry point (search + health check modes)
 └── requirements.txt           # Python dependencies
 ```
 
@@ -283,7 +298,7 @@ Monitor queue status through application logs:
 - **Authentication**: All API endpoints require a valid AUTH_TOKEN
 - **Queue Management**: Asynchronous processing prevents request overload
 - **Environment Variables**: Sensitive data stored in `.env` file (not committed to version control)
-- **Docker Security**: Container runs with limited resources and non-root user
+- **Docker Resource Limits**: docker-compose caps the container at 0.5 CPU and 512 MB of memory
 
 ## Contributing
 

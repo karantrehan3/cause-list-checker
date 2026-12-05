@@ -996,8 +996,19 @@
           gap: 0 1.4rem;
         }
       }
-    @media (max-width:640px){.sheet .pg{display:none}}
-</style>
+      @media (max-width: 640px) {
+        .sheet .pg {
+          display: none;
+        }
+      }
+      /* contrast fixes */
+      :root[data-theme="dark"] .btn.ox {
+        color: #16120f;
+      }
+      :root[data-theme="dark"] .m {
+        color: #7fca8e;
+      }
+    </style>
   </head>
   <body>
     <header class="bar">
@@ -1226,8 +1237,8 @@
                 Cause List Checker &#183; just now</span
               ><b>Your case is listed for 16/12/2024</b>
               <p>
-                <code>CWP-12345-2023</code> found on page 14 of the regular
-                cause list, Court No. 7.
+                <code>CWP-12345-2023</code> item 4 on page 14 of the Regular
+                list, before Court No. 7.
               </p>
             </div>
             <div class="pipe" id="pipe">
@@ -1247,19 +1258,30 @@
           <ol class="index">
             <li class="reveal">
               <div>
-                <h3>Automated case search</h3>
+                <h3>Both court sites, every list</h3>
                 <p>
-                  Downloads the day's cause-list PDFs from highcourtchd.gov.in
-                  and scans every page for your case numbers and keywords.
+                  Downloads the day&#8217;s cause-list PDFs from
+                  highcourtchd.gov.in and from new.phhc.gov.in, checks each one
+                  is a real, readable PDF, and searches every page.
                 </p>
               </div>
             </li>
             <li class="reveal">
               <div>
-                <h3>Email when listed</h3>
+                <h3>The exact entry, not just a page</h3>
                 <p>
-                  A formatted alert goes to every recipient with the matching
-                  pages, the context around each hit, and the hearing date.
+                  Each hit is cut out as its numbered entry with the bench,
+                  court room and page, and split into Case, Parties and
+                  Advocates as printed.
+                </p>
+              </div>
+            </li>
+            <li class="reveal">
+              <div>
+                <h3>Judge-wise lists too</h3>
+                <p>
+                  Checks the regular and daily judge-wise lists for the bench
+                  your case is listed before, including connected cases.
                 </p>
               </div>
             </li>
@@ -1267,35 +1289,46 @@
               <div>
                 <h3>Full case details</h3>
                 <p>
-                  Pulls case status, listing history, related cases, judgments
-                  and impugned orders from the PHHC JSON API.
+                  Pulls case status, listing history, related cases, judgments,
+                  copy petitions and impugned orders from the PHHC API.
                 </p>
               </div>
             </li>
             <li class="reveal">
               <div>
-                <h3>Queued and resilient</h3>
+                <h3>Matches the way lists are printed</h3>
                 <p>
-                  An async queue works through requests one at a time, retrying
-                  failures up to three times with exponential backoff.
+                  Names match as whole words, and case numbers still match when
+                  a list wraps or spaces them at a hyphen.
                 </p>
               </div>
             </li>
             <li class="reveal">
               <div>
-                <h3>Gentle on the court site</h3>
+                <h3>Failures are never silent</h3>
                 <p>
-                  Searches run in sequence rather than all at once, so the
-                  court's servers are never flooded.
+                  Every check reports found, not found or unavailable with a
+                  reason. If a list could not be read, the subject says
+                  INCOMPLETE or SEARCH FAILED.
                 </p>
               </div>
             </li>
             <li class="reveal">
               <div>
-                <h3>Secured and containerised</h3>
+                <h3>Queued and gentle on the court</h3>
                 <p>
-                  Every search request needs a bearer token, and the Docker
-                  image runs as a non-root user.
+                  Requests run one at a time, so the court&#8217;s servers are
+                  never flooded, and failures retry up to three times with
+                  backoff.
+                </p>
+              </div>
+            </li>
+            <li class="reveal">
+              <div>
+                <h3>Token-gated API</h3>
+                <p>
+                  Every search request needs the bearer token, and the Docker
+                  container runs with CPU and memory limits.
                 </p>
               </div>
             </li>
@@ -1338,32 +1371,33 @@
               <span class="n">i.</span>
               <h3>Queue it</h3>
               <p>
-                POST your search terms, a date and who to tell. The request
-                joins an async queue.
+                POST your search terms, a date and who to tell. Weekend dates
+                are added, and each date joins the queue.
               </p>
             </li>
             <li class="reveal">
               <span class="n">ii.</span>
-              <h3>Fetch the lists</h3>
+              <h3>Read the lists</h3>
               <p>
-                The scraper downloads the cause-list PDFs and, alongside,
-                fetches the case details from the PHHC API.
+                Both sites&#8217; PDFs are downloaded and searched, and every
+                hit is cut out as its full cause-list entry.
               </p>
             </li>
             <li class="reveal">
               <span class="n">iii.</span>
-              <h3>Search the PDFs</h3>
+              <h3>Look up the case</h3>
               <p>
-                Every page is scanned for your terms, keeping the page number
-                and the text around each hit.
+                After the search, the PHHC API supplies the case history and the
+                judge-wise lists for the bench printed above your case.
               </p>
             </li>
             <li class="reveal">
               <span class="n">iv.</span>
-              <h3>Email the result</h3>
+              <h3>Email the report</h3>
               <p>
-                A formatted report with matches, dates and case details goes to
-                everyone on the list, with retries.
+                A summary line first, then each list&#8217;s entries and the
+                case details, with an issues banner if anything could not be
+                checked.
               </p>
             </li>
           </ol>
@@ -1383,8 +1417,9 @@
             <article class="reveal">
               <h3>AWS Lambda</h3>
               <p>
-                A deploy script builds the zip. The handler takes EventBridge
-                events or Function URL requests, plus a health-check mode.
+                EventBridge rules run one function for any number of searches on
+                a cron. A daily health-check mode tests every court dependency
+                and emails a report.
               </p>
               <code>./deploy-lambda.sh</code>
             </article>
